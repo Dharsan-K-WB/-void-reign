@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VOID REIGN — Online Arena</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#070914;color:#eef2ff;font-family:Arial,sans-serif;min-height:100vh;display:grid;place-items:center}
+.wrap{width:min(960px,96vw);padding:18px}.panel{background:#11172a;border:1px solid #273451;border-radius:18px;padding:18px;box-shadow:0 15px 60px #0008}
+h1{letter-spacing:5px;margin:0;color:#8cf7ff}p{color:#aab7d0}.row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+input,button{border-radius:10px;border:1px solid #344363;padding:12px;background:#0a1020;color:white;font-size:15px}
+button{cursor:pointer;background:#17334a;border-color:#3ad5e4;font-weight:bold}button:hover{background:#20516a}
+#status{color:#8cf7ff;min-height:22px}#game{width:100%;height:auto;background:radial-gradient(ellipse at center,#151d35,#080b17);border:1px solid #33415f;border-radius:14px;display:block}
+.hud{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0;color:#d9e8ff}.small{font-size:12px;color:#93a2bf}
+</style>
+</head>
+<body><main class="wrap"><section class="panel">
+<h1>VOID REIGN</h1><p>ONLINE DUO ARENA · Collect energy orbs and race for points.</p>
+<div class="row"><input id="server" placeholder="Server URL (e.g. https://your-server)" style="flex:2;min-width:220px"><button id="connect">Connect</button></div>
+<div class="row"><input id="room" placeholder="Room code (e.g. NOVA7)" maxlength="8"><button id="create">Create room</button><button id="join">Join room</button></div>
+<div id="status">Connect to your game server to begin.</div>
+<div class="hud"><span id="roomLabel">Room: —</span><span id="players">Players: 0/2</span><span id="score">Score: 0</span></div>
+<canvas id="game" width="900" height="520"></canvas>
+<p class="small">Controls: WASD / arrow keys. Move through glowing energy orbs to score. Works best on desktop; mobile touch controls can be added next.</p>
+</section></main>
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), canvas=$('game'),ctx=canvas.getContext('2d');
+let socket=null,roomCode=null,myId=null,state={players:{},orb:{x:450,y:260}},keys={};
+function say(t){$('status').textContent=t}
+$('connect').onclick=()=>{const url=$('server').value.trim().replace(/\/$/,'');if(!url)return say('Enter your deployed server URL first.');if(socket)socket.disconnect();socket=io(url,{transports:['websocket','polling']});
+socket.on('connect',()=>{myId=socket.id;say('Connected. Create a room or join with a code.');});
+socket.on('connect_error',()=>say('Could not connect. Check the server URL and deployment.'));
+socket.on('roomJoined',d=>{roomCode=d.code;state=d.state;say('Joined room '+roomCode+'. Waiting for another player…');$('roomLabel').textContent='Room: '+roomCode;});
+socket.on('gameState',s=>{state=s;$('players').textContent='Players: '+Object.keys(s.players).length+'/2';const me=s.players[myId];$('score').textContent='Score: '+(me?me.score:0);});
+socket.on('notice',say);socket.on('roomFull',()=>say('That room is full. Try another code.'));
+socket.on('disconnect',()=>say('Disconnected from server.'));
+};
+$('create').onclick=()=>{if(!socket?.connected)return say('Connect first.');socket.emit('createRoom');};
+$('join').onclick=()=>{if(!socket?.connected)return say('Connect first.');const c=$('room').value.trim().toUpperCase();if(!c)return say('Enter a room code.');socket.emit('joinRoom',c);};
+window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+setInterval(()=>{if(!socket?.connected||!roomCode)return;let dx=0,dy=0;if(keys.w||keys.arrowup)dy=-1;if(keys.s||keys.arrowdown)dy=1;if(keys.a||keys.arrowleft)dx=-1;if(keys.d||keys.arrowright)dx=1;socket.emit('move',{dx,dy});},50);
+function draw(){ctx.clearRect(0,0,900,520);ctx.strokeStyle='#1c2b49';ctx.lineWidth=1;for(let x=0;x<900;x+=45){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,520);ctx.stroke()}for(let y=0;y<520;y+=45){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(900,y);ctx.stroke()}
+const o=state.orb||{x:450,y:260};ctx.shadowBlur=24;ctx.shadowColor='#7df9ff';ctx.fillStyle='#7df9ff';ctx.beginPath();ctx.arc(o.x,o.y,10,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+Object.entries(state.players||{}).forEach(([id,p],i)=>{ctx.fillStyle=id===myId?'#8cf7ff':'#ff83c8';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=18;ctx.beginPath();ctx.arc(p.x,p.y,16,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.font='13px Arial';ctx.textAlign='center';ctx.fillText((p.name||'Player')+' · '+p.score,p.x,p.y-25);});
+requestAnimationFrame(draw)}draw();
+</script></body></html>
